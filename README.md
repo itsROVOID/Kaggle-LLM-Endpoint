@@ -1,2 +1,273 @@
-# Kaggle-LLM-Endpoint
-Auto-starting LLM endpoint on Kaggle: step-by-step guide (Loyal 6GB recommended), patched llama.cpp, Cloudflare Worker + Tunnel, monitor.
+# Auto-Starting LLM Endpoint on Kaggle
+
+A step-by-step guide to serving a GGUF language model on Kaggle's free
+dual-T4 notebooks, behind your own domain, with an endpoint that wakes
+itself up on request and sleeps when idle.
+
+**Recommended model:**
+[Loyal-6GB-CHiPS-Abliterated](https://huggingface.co/Kujirachan/Loyal-6GB-CHiPS-Abliterated-GGUF)
+— 26.9B parameters ternary-quantized to ~6.4 GB, 256k trained context,
+and the model this guide was built and measured with (~290 tok/s prompt
+processing, ~12–14 tok/s generation). Any GGUF model that fits in
+~32 GB of VRAM (dual T4) works with the same system; where Loyal needs
+something special (a llama.cpp patch), the guide says so and notes what
+to skip for standard models.
+
+- 🔌 **OpenAI-compatible API** (`/v1/chat/completions`, `/v1/models`, …)
+- 💬 **Built-in WebUI** at the root of your domain
+- 🚀 **Auto-start** — an authenticated request wakes the Kaggle kernel
+  when it's asleep (cold start ~2–5 min, no recompiling)
+- 💤 **Auto-stop** after 30 minutes idle, so you don't waste GPU hours
+- 🧠 **256k context** with the recommended model (262,144 tokens, its trained maximum)
+- 📊 **Monitor page** — endpoint health, kernel status, remaining GPU
+  quota, server metrics, recent API requests
+
+Loyal is a reasoning model — give clients `max_tokens` ≥ 1024.
+
+> **Please use this responsibly.** Kaggle's GPU quota (30 h/week) is
+> per person. Run this on your own account, for your own use, within
+> Kaggle's terms. Don't rotate multiple accounts to get around the
+> quota — that's how accounts get suspended.
+
+---
+
+## How it works
+
+```
+client ──► Cloudflare Worker (your domain)
+             │ warm: proxy to tunnel ──► cloudflared ──► llama-server (Kaggle)
+             │ cold + valid API key: push kernel via Kaggle API,
+             │   reply 503 + Retry-After until it's up
+             └ cold + no key: error passthrough (strangers can't wake it)
+
+Kaggle kernel (private, dual T4)
+  ├─ prebuilt patched llama-server from a private dataset (no compile)
+  ├─ downloads the GGUF model from Hugging Face at boot
+  ├─ serves on localhost:8080, exposed via Cloudflare Tunnel
+  └─ exits after 30 min idle
+```
+
+Why patched llama.cpp? Only for Loyal: stock llama.cpp can't read its
+custom ternary quantization, so it needs LoyalAI's patch on a pinned
+llama.cpp commit (Step 2). For a standard GGUF model, build stock
+llama.cpp — or use a prebuilt release — and skip the patch.
+
+---
+
+## What you need
+
+| Thing | Notes |
+|---|---|
+| Kaggle account | Phone-verified, GPU quota (30 h/week) |
+| Cloudflare account + a domain | Free plan is fine (Workers + Tunnel) |
+| Python 3 + `pip install kaggle` | For pushing kernels/datasets |
+| ~1 hour | Mostly waiting for the one-time compile |
+
+Throughout, replace `YOUR_KAGGLE_USERNAME`, `loyal.example.com`, etc.
+with your own values. Example code is in [`examples/`](examples/).
+
+---
+
+## Step 1 — Kaggle API token
+
+Kaggle → Settings → API → **Create New Token**. Save it somewhere safe;
+you'll use it as `KAGGLE_API_TOKEN` for the CLI and later as a Worker
+secret. Never commit it to git.
+
+## Step 2 — Build llama-server (once; patched for Loyal)
+
+Create a **private** Kaggle notebook/script with **GPU T4** accelerator
+and internet on. It must be a GPU kernel — CPU kernels have no CUDA
+toolkit and the build fails immediately.
+
+The build:
+
+1. Clone llama.cpp at commit
+   `1f1e6cb26a478c772d8d1c1d456f62ecd1a3be6c`.
+2. **Loyal only:** apply `llama-cpp-explicit-post.patch` from the
+   [`LoyalAI/loyal-6gb`](https://huggingface.co/LoyalAI/loyal-6gb) repo.
+   Other models: skip the patch (and the pinned commit).
+3. **The Kaggle CUDA fix (important):** Kaggle's CUDA stubs directories
+   are empty, so linking fails with `cannot find -lCUDA::cuda_driver`.
+   Find the real driver library and point CMake at it:
+
+   ```bash
+   LIBCUDA=$(find /usr -name 'libcuda.so.1' | head -1)
+   mkdir -p stubs && ln -sf "$LIBCUDA" stubs/libcuda.so
+   cmake -B build -G Ninja \
+     -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 \
+     -DCMAKE_LIBRARY_PATH=$PWD/stubs \
+     -DCUDA_DRIVER_LIBRARY=$PWD/stubs/libcuda.so
+   cmake --build build --target llama-server -j4
+   ```
+
+   (Architecture 75 = T4/Turing.)
+4. Package `llama-server` plus its shared libraries
+   (`libggml*.so*`, `libllama*.so*`, …) into a tarball (~64 MB) and
+   download it from the kernel output.
+
+Compile takes ~35–40 minutes. You only do this once — that's the whole
+point of the cache in Step 3.
+
+## Step 3 — Upload the binary cache as a private dataset
+
+```bash
+mkdir loyal-cache && cd loyal-cache
+# put llama-server + .so files here (or the tarball contents)
+cat > dataset-metadata.json <<'EOF'
+{"title": "loyal-cache", "id": "YOUR_KAGGLE_USERNAME/loyal-cache",
+ "licenses": [{"name": "CC0-1.0"}]}
+EOF
+kaggle datasets create -p . --dir-mode zip
+```
+
+Keep it **private**. Note: Kaggle extracts archives into the dataset
+root and turns symlinks into empty placeholder files — the serving
+script in Step 5 recreates the `.so` symlinks at boot.
+
+## Step 4 — Cloudflare Tunnel + DNS
+
+1. Create a tunnel (Zero Trust → Networks → Tunnels, or via API).
+   Save the tunnel token.
+2. Add a public hostname, e.g. `loyal-origin.example.com`,
+   pointing to `http://localhost:8080`.
+3. Your public API hostname (`loyal.example.com`) will be a Worker
+   route (Step 6), not the tunnel directly — the Worker is what
+   implements auto-start and protects wake-ups behind your API key.
+
+## Step 5 — The serving kernel script
+
+Use [`examples/serving_template.py`](examples/serving_template.py).
+At boot it:
+
+1. Finds `llama-server` in the attached cache dataset, copies it to a
+   writable folder, recreates `.so` symlinks.
+2. Finds `libcuda.so.1` (`find /usr …`) and adds its directory to
+   `LD_LIBRARY_PATH` — skip this and the server dies with exit 127:
+   `libcuda.so.1: cannot open shared object file`.
+3. Downloads the model from Hugging Face (recommended:
+   `loyal-6gb-CHiPS-Abliterated-Q8_0-edits.gguf`, 6.37 GB — swap in
+   your own GGUF URL for another model) and `cloudflared` from GitHub.
+4. Starts llama-server:
+
+   ```bash
+   llama-server -m model.gguf -ngl 99 -fa on --jinja \
+     --host 127.0.0.1 --port 8080 \
+     -c 262144 --parallel 1 \
+     --cache-type-k q8_0 --cache-type-v q8_0 \
+     --batch-size 4096 --ubatch-size 1024 \
+     --split-mode layer --tensor-split 1,1 \
+     --threads 4 --ctx-checkpoints 0 \
+     --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0 --presence-penalty 1.5 \
+     --api-key YOUR_API_KEY --alias loyal-6gb-chips-abliterated \
+     --slots --metrics
+   ```
+
+   - `--parallel 1` matters: the default 4 slots **split your context
+     four ways**.
+   - q8_0 KV cache halves KV memory so 256k context fits on dual T4s.
+   - Layer split (not tensor) because T4s have no NVLink.
+5. Starts `cloudflared` with your tunnel token.
+6. Polls `/slots` every 30 s; exits after 30 min with no activity.
+   (Don't detect idle via log-file size — the polling itself logs.)
+
+The script contains `__API_KEY__`, `__TUNNEL_TOKEN__`,
+`__IDLE_SECONDS__` placeholders — the Worker fills them in when it
+pushes the kernel, so no secrets live in the template.
+
+## Step 6 — Auto-start Worker
+
+Deploy [`examples/worker.js`](examples/worker.js) as a Cloudflare
+Worker with route `loyal.example.com/*` and bindings:
+
+| Binding | Type | Value |
+|---|---|---|
+| `SERVING_SCRIPT` | plain text | contents of `serving_template.py` |
+| `KAGGLE_TOKEN` | secret | your Kaggle API token |
+| `API_KEY` | secret | a long random key you invent |
+| `TUNNEL_TOKEN` | secret | your tunnel token |
+| `LOGS` | KV namespace | optional, for the request log/monitor |
+
+Behavior:
+
+- **Warm:** proxies everything to the tunnel origin. The WebUI at `/`
+  and the API at `/v1/*` both work. No proxy timeout — non-streaming
+  generations take minutes (a 10 s timeout here caused false
+  "server starting" errors; see the problems doc).
+- **Cold + valid key:** checks kernel status via the Kaggle API,
+  pushes the serving kernel if needed
+  (`POST /api/v1/kernels/push`, private, T4, internet on, cache
+  dataset attached), replies `503` with `Retry-After: 60` and
+  `kernel_status`. Clients should retry.
+- **Cold + no/invalid key:** error passthrough. Nobody else can spend
+  your GPU hours.
+- Only 530/502 from the origin mean "down". A 503 from llama-server
+  means "busy/loading" and is passed through as-is.
+
+## Step 7 — Test it
+
+```bash
+# First call while asleep → 503 server_starting; retry after 60 s
+curl https://loyal.example.com/v1/models \
+  -H "Authorization: Bearer YOUR_API_KEY"
+
+# Once up:
+curl https://loyal.example.com/v1/chat/completions \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"loyal-6gb-chips-abliterated",
+       "messages":[{"role":"user","content":"Say hello in one word."}],
+       "max_tokens":1024}'
+```
+
+Also open `https://loyal.example.com/` in a browser for the WebUI
+(paste your API key in its settings once). Note: opening the page
+alone does **not** wake a sleeping kernel — send one authenticated
+API request first.
+
+**Client config tip:** if your client (e.g. OpenCode) compacts every
+new session instantly, its configured context limit is wrong. Set it
+to match the server: `"limit": { "context": 262144, "output": 16384 }`.
+Heavy client setups (skills/MCP/tools) can be ~50k tokens before your
+first message — at ~290 tok/s that's ~3 min of prompt ingestion.
+Trim them for this model if first-token latency matters.
+
+## Step 8 — Monitor page (optional)
+
+Deploy [`examples/monitor_worker.js`](examples/monitor_worker.js) on
+e.g. `loyal-monitor.example.com/*` with secrets `KAGGLE_TOKEN`,
+`API_KEY` and the same `LOGS` KV namespace. It shows endpoint
+health/latency, kernel status, **remaining GPU quota** (via
+`GET /api/v1/kernels/quota`), model/slot state, llama.cpp metrics,
+and recent API requests. Kernel stdout isn't available from Kaggle
+while running, so this is your live log view.
+
+---
+
+## Day-to-day operations
+
+- **Stop now / save GPU hours:** delete the kernel
+  (`kaggle kernels delete YOUR_KAGGLE_USERNAME/loyal-6gb-server`).
+  The Worker stays armed; the next authenticated request restarts it.
+  Disable the Worker route to keep it off.
+- **Change server config:** edit the serving template, redeploy the
+  Worker. Applies on the next cold start; a running kernel is
+  unaffected.
+- **Quota:** 30 GPU h/week, max 2 concurrent GPU sessions, 12 h
+  session cap (idle shutdown normally ends sessions far earlier).
+  GPU queueing sometimes adds 30+ min to cold starts — nothing
+  client-side can fix that; the 503/retry contract exists for it.
+
+## Troubleshooting
+
+The full list of 14 problems hit while building this — build link
+failures, dataset symlink extraction, the exit-127 driver issue,
+context splitting, false cold-start 503s, OpenCode compaction, and
+more — with causes and fixes, is in
+[`docs/system-and-problems.md`](docs/system-and-problems.md).
+
+## Credits
+
+- Model: [Kujirachan/Loyal-6GB-CHiPS-Abliterated-GGUF](https://huggingface.co/Kujirachan/Loyal-6GB-CHiPS-Abliterated-GGUF),
+  runtime patch from [LoyalAI/loyal-6gb](https://huggingface.co/LoyalAI/loyal-6gb)
+- Engine: [llama.cpp](https://github.com/ggml-org/llama.cpp)
