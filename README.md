@@ -289,11 +289,95 @@ while running, so this is your live log view.
 
 ## Troubleshooting
 
-The full list of 14 problems hit while building this — build link
-failures, dataset symlink extraction, the exit-127 driver issue,
-context splitting, false cold-start 503s, OpenCode compaction, and
-more — with causes and fixes, is in
-[`docs/system-and-problems.md`](docs/system-and-problems.md).
+Below is the full list of problems hit while building this system,
+with causes and fixes — check here first if something breaks.
+
+### Problems faced building this (full list)
+
+### Build phase
+
+1. **Link failure: `cannot find -lCUDA::cuda_driver`** (first build,
+   after ~33 min of compiling). Root cause: Kaggle's CUDA stubs
+   directories are empty, so CMake's `CUDA::cuda_driver` imported
+   target has no library behind it, and `libcuda.so.1` is not in the
+   ldconfig cache.
+2. **Same root cause, second failure** with a Ninja configure — made
+   worse by polling only the endpoint health for ~an hour instead of
+   kernel status. Lesson baked into operations since: always poll
+   kernel status alongside health.
+3. **Stub symlink via ldconfig came up empty** — the library simply
+   isn't registered there.
+4. **Working fix:** locate the real driver library with
+   `find /usr -name 'libcuda.so.1'`, symlink it into a local stubs
+   directory as `libcuda.so`, and pass
+   `-DCMAKE_LIBRARY_PATH=<stubs> -DCUDA_DRIVER_LIBRARY=<stubs>/libcuda.so`
+   to CMake, with Ninja and CUDA architecture 75 (T4/Turing).
+5. **CPU kernels can't build the cache.** A CPU build attempt failed
+   immediately: no CUDA toolkit (`nvcc` missing), no `libcuda.so.1`.
+   The binary must be built on a GPU kernel.
+6. **Kaggle session limit:** "Maximum batch GPU session count of 2
+   reached" blocked pushes while old server versions were still
+   running. Deleting an individual kernel version is not supported;
+   deleting the whole kernel kills all its versions (and the endpoint
+   with it). This was used deliberately once to free slots for the
+   cache build.
+
+### Serving phase
+
+7. **First test "hung" for 5 minutes** with `max_tokens: 200` — the
+   reasoning model spent the whole budget thinking. Streaming showed
+   tokens flowing immediately; the fix was client-side `max_tokens`
+   guidance (1024+), not a server change.
+8. **Context silently split:** initial config risked the default
+   4-slot behavior dividing 200k context by four; fixed with
+   `--parallel 1` and verified via `/v1/models` meta `n_ctx: 204800`.
+9. **Old replica answering:** while a new kernel version started, the
+   tunnel could still route some requests to the previous (32k-context)
+   session. Any config change is only fully live once the old session
+   ends.
+
+### Cache / auto-start phase
+
+10. **Dataset extraction surprise:** uploading the tarball as a Kaggle
+    dataset extracted its contents into the dataset root instead of
+    keeping one file, and symlinks became zero-size placeholder files.
+    The serving script therefore finds `llama-server` anywhere under
+    `/kaggle/input/**`, copies everything to a writable directory, and
+    recreates `.so` and `.so.<major>` symlinks itself.
+11. **First cached cold start crashed, exit 127:**
+    `libcuda.so.1: cannot open shared object file`. The prebuilt binary
+    needs the driver library at runtime, and it isn't on the default
+    library path. Fix: `find /usr -name 'libcuda.so.1'` at boot and add
+    its directory to `LD_LIBRARY_PATH` alongside the binary directory.
+    After this, end-to-end auto-start verified: cold authenticated
+    request → 503 → 200 in ~92 s in the test window, chat completion
+    answered correctly at 13.7 tok/s decode.
+12. **GPU queueing is the unfixable latency.** Kaggle sometimes queues
+    GPU sessions for 30+ minutes. The cache removed compile time;
+    nothing client-side removes queue time. The 503 + `Retry-After`
+    contract exists so clients wait instead of erroring.
+
+### Client integration phase
+
+13. **OpenCode compacted every new session immediately.** Cause was
+    client-side: OpenCode's model config declared a ~33k context limit
+    while its own skills/tools/MCP/AGENTS.md setup is ~42k tokens —
+    127% of the limit before the first message. Fix: set
+    `"limit": { "context": 204800, "output": 16384 }` in the OpenCode
+    model entry. Even fixed, that ~42k setup overhead costs ~2 minutes
+    of prompt ingestion on the first request at ~290 tok/s (prompt
+    cache helps later turns).
+
+14. **False "server is starting" 503s while the server was up**
+    (2026-12-21). OpenCode kept retrying with the cold-start error even
+    though the WebUI was answering. Two Worker bugs: (a) the proxy fetch
+    to the origin had a 10-second timeout — a non-streaming generation
+    takes minutes, so the fetch aborted and fell into the cold-start
+    path; (b) any origin 503 was treated as "server down", but
+    llama-server itself returns 503 when its single slot is busy or
+    loading. Fix: no proxy timeout (tunnel-down returns 530 quickly on
+    its own), and only 530/502 count as down — origin 503 passes
+    through to the client as-is.
 
 ## Credits
 
