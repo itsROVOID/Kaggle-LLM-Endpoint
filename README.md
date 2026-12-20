@@ -41,15 +41,16 @@ token. Python 3.9+, no dependencies:
 ```bash
 git clone https://github.com/itsROVOID/Kaggle-LLM-Endpoint
 cd Kaggle-LLM-Endpoint
+cp .env.example .env     # fill in your tokens/domain
 python3 scripts/setup.py --dry-run   # see the plan first
-python3 scripts/setup.py             # interactive install
+python3 scripts/setup.py             # install
 # already have the cache dataset? add --skip-build
 ```
 
-It prompts for tokens (or reads `KAGGLE_API_TOKEN`, `KAGGLE_USERNAME`,
-`CLOUDFLARE_API_TOKEN`, `DOMAIN`, … from the environment), never writes
-secrets to disk, and prints your endpoint + generated API key at the
-end. The Cloudflare token needs: Workers Scripts Edit, Cloudflare
+It reads everything from `.env` (see [`.env.example`](.env.example);
+anything missing is prompted), deploys the ready-to-work scripts in
+[`src/`](src/) with your values as Worker bindings, and prints your
+endpoint + API key at the end. `.env` is gitignored — never commit it. The Cloudflare token needs: Workers Scripts Edit, Cloudflare
 Tunnel Edit, Workers KV Storage Edit, DNS Edit, Workers Routes Edit.
 
 Prefer doing it by hand, or want to understand each piece? The manual
@@ -90,7 +91,7 @@ llama.cpp — or use a prebuilt release — and skip the patch.
 | ~1 hour | Mostly waiting for the one-time compile |
 
 Throughout, replace `YOUR_KAGGLE_USERNAME`, `loyal.example.com`, etc.
-with your own values. Example code is in [`examples/`](examples/).
+with your own values. The real, ready-to-run code is in [`src/`](src/) and [`scripts/`](scripts/) — you only set env vars (see [`.env.example`](.env.example)).
 
 ---
 
@@ -163,7 +164,7 @@ script in Step 5 recreates the `.so` symlinks at boot.
 
 ## Step 5 — The serving kernel script
 
-Use [`examples/serving_template.py`](examples/serving_template.py).
+Use [`src/serving_template.py`](src/serving_template.py) (the installer deploys it as-is).
 At boot it:
 
 1. Finds `llama-server` in the attached cache dataset, copies it to a
@@ -203,12 +204,14 @@ pushes the kernel, so no secrets live in the template.
 
 ## Step 6 — Auto-start Worker
 
-Deploy [`examples/worker.js`](examples/worker.js) as a Cloudflare
+Deploy [`src/autostart-worker.js`](src/autostart-worker.js) as a Cloudflare
 Worker with route `loyal.example.com/*` and bindings:
 
 | Binding | Type | Value |
 |---|---|---|
-| `SERVING_SCRIPT` | plain text | contents of `serving_template.py` |
+| `SERVING_SCRIPT` | plain text | contents of `src/serving_template.py` |
+| `ORIGIN_HOST` | plain text | your tunnel origin hostname |
+| `KAGGLE_USERNAME` | plain text | your Kaggle username |
 | `KAGGLE_TOKEN` | secret | your Kaggle API token |
 | `API_KEY` | secret | a long random key you invent |
 | `TUNNEL_TOKEN` | secret | your tunnel token |
@@ -260,7 +263,7 @@ Trim them for this model if first-token latency matters.
 
 ## Step 8 — Monitor page (optional)
 
-Deploy [`examples/monitor_worker.js`](examples/monitor_worker.js) on
+Deploy [`src/monitor-worker.js`](src/monitor-worker.js) on
 e.g. `loyal-monitor.example.com/*` with secrets `KAGGLE_TOKEN`,
 `API_KEY` and the same `LOGS` KV namespace. It shows endpoint
 health/latency, kernel status, **remaining GPU quota** (via
