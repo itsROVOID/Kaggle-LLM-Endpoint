@@ -31,6 +31,32 @@ Loyal is a reasoning model — give clients `max_tokens` ≥ 1024.
 
 ---
 
+## Quick start (automated)
+
+[`scripts/setup.py`](scripts/setup.py) automates the whole installation
+below — Kaggle build kernel + cache dataset, Cloudflare tunnel/DNS/KV,
+both Workers, routes — using your Kaggle API key and a Cloudflare API
+token. Python 3.9+, no dependencies:
+
+```bash
+git clone https://github.com/itsROVOID/Kaggle-LLM-Endpoint
+cd Kaggle-LLM-Endpoint
+python3 scripts/setup.py --dry-run   # see the plan first
+python3 scripts/setup.py             # interactive install
+# already have the cache dataset? add --skip-build
+```
+
+It prompts for tokens (or reads `KAGGLE_API_TOKEN`, `KAGGLE_USERNAME`,
+`CLOUDFLARE_API_TOKEN`, `DOMAIN`, … from the environment), never writes
+secrets to disk, and prints your endpoint + generated API key at the
+end. The Cloudflare token needs: Workers Scripts Edit, Cloudflare
+Tunnel Edit, Workers KV Storage Edit, DNS Edit, Workers Routes Edit.
+
+Prefer doing it by hand, or want to understand each piece? The manual
+method follows — it's exactly what the script automates.
+
+---
+
 ## How it works
 
 ```
