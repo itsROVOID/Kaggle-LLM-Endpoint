@@ -24,10 +24,53 @@ to skip for standard models.
 
 Loyal is a reasoning model — give clients `max_tokens` ≥ 1024.
 
-> **Please use this responsibly.** Kaggle's GPU quota (30 h/week) is
-> per person. Run this on your own account, for your own use, within
-> Kaggle's terms. Don't rotate multiple accounts to get around the
-> quota — that's how accounts get suspended.
+---
+
+## Table of contents
+
+- [Disclaimer](#disclaimer)
+- [Quick start (automated)](#quick-start-automated)
+- [Environment variables](#environment-variables)
+- [How it works](#how-it-works)
+- [What you need](#what-you-need)
+- [Manual installation](#manual-installation)
+  - [Step 1 — Kaggle API token](#step-1--kaggle-api-token)
+  - [Step 2 — Build llama-server](#step-2--build-llama-server-once-patched-for-loyal)
+  - [Step 3 — Upload the binary cache](#step-3--upload-the-binary-cache-as-a-private-dataset)
+  - [Step 4 — Cloudflare Tunnel + DNS](#step-4--cloudflare-tunnel--dns)
+  - [Step 5 — The serving kernel script](#step-5--the-serving-kernel-script)
+  - [Step 6 — Auto-start Worker](#step-6--auto-start-worker)
+  - [Step 7 — Test it](#step-7--test-it)
+  - [Step 8 — Monitor page](#step-8--monitor-page-optional)
+- [Day-to-day operations](#day-to-day-operations)
+- [Troubleshooting](#troubleshooting)
+- [Credits](#credits)
+
+---
+
+## Disclaimer
+
+This is a personal-scale setup, provided as-is with no warranty and no
+guarantee of availability: Kaggle GPU queueing, quota limits, and
+session caps mean the endpoint can be slow to wake or unavailable.
+
+- **Use your own account, within the rules.** Kaggle's GPU quota
+  (30 h/week) is per person. Run this on your own Kaggle account for
+  your own use, in line with [Kaggle's Terms](https://www.kaggle.com/terms)
+  and [Cloudflare's Terms](https://www.cloudflare.com/terms/). Do not
+  rotate multiple accounts, share accounts, or otherwise try to get
+  around quota limits — that risks suspension of the accounts involved.
+- **You are responsible for your deployment**: the model you serve,
+  who can access your endpoint, and what it's used for. Keep your API
+  key private; anyone with it can wake the kernel and spend your GPU
+  hours. Unauthenticated requests cannot wake it by design — don't
+  remove that protection.
+- **Model licensing is separate.** Check the license of whatever model
+  you serve (the recommended Loyal model and its base model have their
+  own terms) and comply with it.
+- **Secrets stay yours.** Tokens go in `.env` (gitignored) and Worker
+  secret bindings only. Never commit `.env` or paste tokens into
+  issues, screenshots, or chat.
 
 ---
 
@@ -55,6 +98,30 @@ Tunnel Edit, Workers KV Storage Edit, DNS Edit, Workers Routes Edit.
 
 Prefer doing it by hand, or want to understand each piece? The manual
 method follows — it's exactly what the script automates.
+
+---
+
+## Environment variables
+
+Copy [`.env.example`](.env.example) to `.env` and fill it in.
+`scripts/setup.py` reads `.env` automatically (real environment
+variables take precedence; anything still missing is prompted).
+
+| Variable | Required | Description |
+|---|---|---|
+| `KAGGLE_API_TOKEN` | ✅ | Kaggle API token (Kaggle → Settings → API → Create New Token) |
+| `KAGGLE_USERNAME` | ✅ | Your Kaggle username, from your profile URL |
+| `CLOUDFLARE_API_TOKEN` | ✅ | Cloudflare API token with Workers Scripts Edit, Cloudflare Tunnel Edit, Workers KV Storage Edit, DNS Edit, Workers Routes Edit |
+| `DOMAIN` | ✅ | Your domain on Cloudflare, e.g. `example.com` |
+| `PUBLIC_HOST` | — | Public API + WebUI hostname (default `loyal.<DOMAIN>`) |
+| `ORIGIN_HOST` | — | Tunnel origin hostname (default `loyal-origin.<DOMAIN>`) |
+| `MONITOR_HOST` | — | Monitor page hostname (default `loyal-monitor.<DOMAIN>`) |
+| `ENDPOINT_API_KEY` | — | API key clients must send. Leave empty and the installer generates one and prints it once |
+
+The installer passes these to the Workers as bindings — `ORIGIN_HOST`,
+`PUBLIC_HOST`, `KAGGLE_USERNAME` as plain-text vars; `KAGGLE_TOKEN`,
+`API_KEY`, `TUNNEL_TOKEN` as secrets — so the scripts in `src/` need
+no editing. `.env` is gitignored; never commit it.
 
 ---
 
@@ -94,6 +161,8 @@ Throughout, replace `YOUR_KAGGLE_USERNAME`, `loyal.example.com`, etc.
 with your own values. The real, ready-to-run code is in [`src/`](src/) and [`scripts/`](scripts/) — you only set env vars (see [`.env.example`](.env.example)).
 
 ---
+
+## Manual installation
 
 ## Step 1 — Kaggle API token
 
