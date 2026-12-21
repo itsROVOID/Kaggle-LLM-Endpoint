@@ -1,6 +1,6 @@
 // Auto-start proxy for the Kaggle-hosted llama-server.
 // Bindings (set by scripts/setup.py from your .env):
-//   vars:    ORIGIN_HOST, KAGGLE_USERNAME, SERVING_SCRIPT
+//   vars:    ORIGIN_HOST, KAGGLE_USERNAME, PUBLIC_PATH, SERVING_SCRIPT
 //   secrets: KAGGLE_TOKEN, API_KEY, TUNNEL_TOKEN
 //   KV:      LOGS (optional request log)
 const KAGGLE = "https://www.kaggle.com/api/v1";
@@ -52,17 +52,24 @@ export default {
   async fetch(request, env, ctx) {
     const t0 = Date.now();
     const url = new URL(request.url);
+    // Optional secret random path: when PUBLIC_PATH is set, the endpoint
+    // (API + WebUI) only exists under /<PUBLIC_PATH>/...
+    const prefix = env.PUBLIC_PATH ? "/" + env.PUBLIC_PATH.replace(/^\/+|\/+$/g, "") : "";
+    if (prefix && url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) {
+      return new Response("Not found", { status: 404 });
+    }
+    const path = prefix ? url.pathname.slice(prefix.length) || "/" : url.pathname;
     const auth = request.headers.get("Authorization") || "";
     const authed = auth === `Bearer ${env.API_KEY}`;
 
     // Try the origin first (warm path).
     try {
-      const originReq = new Request("https://" + env.ORIGIN_HOST + url.pathname + url.search, request);
+      const originReq = new Request("https://" + env.ORIGIN_HOST + path + url.search, request);
       const resp = await fetch(originReq); // no timeout: non-streaming generations take minutes; tunnel-down returns 530 quickly
       if (resp.status !== 530 && resp.status !== 502) { // 503 from llama-server = busy/loading, pass through
-        if (/^\/(v1\/|completion|chat|embeddings|tokenize)/.test(url.pathname)) {
+        if (/^\/(v1\/|completion|chat|embeddings|tokenize)/.test(path)) {
           logReq(env, ctx, { t: new Date().toISOString(), method: request.method,
-            path: url.pathname, status: resp.status, ms: Date.now() - t0, authed });
+            path, status: resp.status, ms: Date.now() - t0, authed });
         }
         return resp;
       }
@@ -89,7 +96,7 @@ export default {
       status = "starting";
     }
     logReq(env, ctx, { t: new Date().toISOString(), method: request.method,
-      path: url.pathname, status: 503, ms: Date.now() - t0, authed, event: "cold_start", kernel_status: status });
+      path, status: 503, ms: Date.now() - t0, authed, event: "cold_start", kernel_status: status });
     return new Response(JSON.stringify({
       error: {
         message: "Model server is starting on Kaggle. Retry in 60 seconds.",
