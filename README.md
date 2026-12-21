@@ -116,6 +116,8 @@ variables take precedence; anything still missing is prompted).
 | `PUBLIC_HOST` | — | Public API + WebUI hostname (default `loyal.<DOMAIN>`) |
 | `ORIGIN_HOST` | — | Tunnel origin hostname (default `loyal-origin.<DOMAIN>`) |
 | `MONITOR_HOST` | — | Monitor page hostname (default `loyal-monitor.<DOMAIN>`) |
+| `MONITOR_ENABLED` | — | `false` disables the monitor URL completely (404). Also toggleable live in monitor Settings; re-enable via authenticated `POST /<MONITOR_PATH>/api/settings` or redeploy |
+| `WEBUI_ENABLED` | — | `false` disables the llama.cpp WebUI completely (API only). Also toggleable live in monitor Settings |
 | `ENDPOINT_API_KEY` | — | API key clients must send. Leave empty and the installer generates one and prints it once |
 
 The installer passes these to the Workers as bindings — `ORIGIN_HOST`,
