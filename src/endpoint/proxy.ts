@@ -3,6 +3,7 @@ import { aggregateChat, keepaliveJson } from "../lib/chat";
 import { pushKernel, kernelStatusText } from "../lib/kaggle";
 import { logRequest } from "../lib/logs";
 import { matchesPrefix, normalizePrefix, stripPrefix } from "../lib/paths";
+import { faviconResponse } from "../ui/favicon";
 
 const SERVABLE_API_PATH_RE =
   /^\/(v1\/|completion|chat|embeddings|tokenize|health|props|slots|metrics)/;
@@ -19,10 +20,13 @@ export async function handleEndpoint(
   const t0 = Date.now();
   const url = new URL(request.url);
   const prefix = normalizePrefix(env.PUBLIC_PATH);
-  if (prefix && !matchesPrefix(url.pathname, prefix)) {
+  const prefixed = prefix !== "" && matchesPrefix(url.pathname, prefix);
+  const path = prefixed ? stripPrefix(url.pathname, prefix) : url.pathname;
+  const favicon = faviconResponse(path);
+  if (favicon) return favicon;
+  if (prefix && !prefixed) {
     return new Response("Not found", { status: 404 });
   }
-  const path = stripPrefix(url.pathname, prefix);
   const auth = request.headers.get("Authorization") || "";
   const authed = auth === `Bearer ${env.API_KEY}`;
 

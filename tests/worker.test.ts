@@ -68,6 +68,69 @@ test("monitor page includes the redesigned layout and no settings UI", async () 
   assert.match(html, /\.app\.collapsed \.navitem\{width:40px;height:40px/);
   assert.match(html, /::selection\{/);
   assert.match(html, /--focus:#55555b/);
+  assert.match(html, /<link rel="icon" href="\/favicon\.ico" sizes="any">/);
+  assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg">/);
+});
+
+test("monitor host serves the KLE favicon", async () => {
+  const svg = await worker.fetch(
+    new Request("https://monitor.test/favicon.svg"),
+    baseEnv,
+    ctx,
+  );
+  assert.equal(svg.status, 200);
+  assert.match(svg.headers.get("content-type") || "", /image\/svg\+xml/);
+  assert.match(await svg.text(), /KLE — Kaggle LLM Endpoint/);
+
+  const ico = await worker.fetch(
+    new Request("https://monitor.test/favicon.ico"),
+    baseEnv,
+    ctx,
+  );
+  assert.equal(ico.status, 200);
+  assert.equal(ico.headers.get("content-type"), "image/x-icon");
+  const bytes = new Uint8Array(await ico.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 4)], [0, 0, 1, 0]);
+});
+
+test("MONITOR_PATH still serves favicon at root and under the prefix", async () => {
+  const env = { ...baseEnv, MONITOR_PATH: "/secret" };
+  const root = await worker.fetch(
+    new Request("https://monitor.test/favicon.ico"),
+    env,
+    ctx,
+  );
+  assert.equal(root.status, 200);
+  const prefixed = await worker.fetch(
+    new Request("https://monitor.test/secret/favicon.svg"),
+    env,
+    ctx,
+  );
+  assert.equal(prefixed.status, 200);
+  const page = await worker.fetch(
+    new Request("https://monitor.test/"),
+    env,
+    ctx,
+  );
+  assert.equal(page.status, 404);
+});
+
+test("endpoint host serves favicon without waking or proxying upstream", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = async (input) => {
+    calls.push(requestUrl(input));
+    throw new Error("favicon must not reach the origin");
+  };
+  for (const url of [
+    "https://api.test/favicon.ico",
+    "https://api.test/favicon.svg",
+    "https://api.test/secret/favicon.ico",
+  ]) {
+    const env = { ...baseEnv, PUBLIC_PATH: "/secret" };
+    const res = await worker.fetch(new Request(url), env, ctx);
+    assert.equal(res.status, 200, url);
+  }
+  assert.equal(calls.length, 0);
 });
 
 test("settings endpoint is removed", async () => {

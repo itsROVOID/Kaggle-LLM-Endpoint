@@ -349,6 +349,43 @@ function stripPrefix(pathname, prefix) {
   return pathname.slice(prefix.length) || "/";
 }
 
+// virtual:favicon-svg
+var favicon_svg_default = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="kle-icon-title">\n  <title id="kle-icon-title">KLE \u2014 Kaggle LLM Endpoint</title>\n  <rect width="512" height="512" fill="#06070B"/>\n  <g fill="#EAEAE8" transform="translate(96 96) scale(0.9411764706)">\n    <path d="M0 0h136v68l68-68h136v68l-102 102 102 102v68H204v-68l-68 68H0v-136l34-34-34-34Z"/>\n    <path fill-rule="evenodd" d="M356.68 12.86a12.97 12.97 0 1 0 25.94 0a12.97 12.97 0 1 0-25.94 0ZM358.79 12.86a10.86 10.86 0 1 1 21.72 0a10.86 10.86 0 1 1-21.72 0Z"/>\n    <path d="M376.68 10.8H372.49Q372.44 10.28 372.26 9.85Q372.07 9.43 371.73 9.12Q371.4 8.81 370.94 8.64Q370.47 8.48 369.87 8.48Q368.83 8.48 368.11 8.98Q367.4 9.49 367.03 10.43Q366.66 11.38 366.66 12.7Q366.66 14.1 367.04 15.04Q367.41 15.98 368.13 16.45Q368.84 16.92 369.84 16.92Q370.42 16.92 370.87 16.78Q371.32 16.63 371.66 16.36Q371.99 16.08 372.2 15.69Q372.41 15.3 372.49 14.81L376.68 14.84Q376.61 15.81 376.14 16.81Q375.67 17.81 374.81 18.65Q373.95 19.49 372.69 20.01Q371.43 20.52 369.75 20.52Q367.66 20.52 366 19.62Q364.33 18.72 363.37 16.97Q362.41 15.23 362.41 12.7Q362.41 10.16 363.39 8.41Q364.37 6.67 366.04 5.77Q367.7 4.88 369.75 4.88Q371.2 4.88 372.41 5.27Q373.62 5.67 374.53 6.42Q375.45 7.18 376.01 8.28Q376.56 9.38 376.68 10.8Z"/>\n  </g>\n</svg>\n';
+
+// virtual:favicon-ico-b64
+var favicon_ico_b64_default = "AAABAAMAEBAAAAEAIAD7AAAANgAAACAgAAABACAATgEAADEBAAAwMAAAAQAgAMwBAAB/AgAAiVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAsElEQVR4nMxSuw6CMBRFaXDwF3Ry0slRfkpjJxdGEqcaXXywu/At+AdO8AcNkHbiJiSXUp7dOENz78k5Pc3tJc5iaZlgbhnC2ECwSuI/1qv1hp6PlJ6Q2e72QggpJWm9RlMDOOd6Qs1QVzN2b3lSF56vgN0e2No2cbBx3UNT7ftXlRlIyLNMY6qEMPw2DZCZpnkU/cYmADzvAuf7E5Rt58epkyk9fQZQq5NRMZve8hUAAAD//73ceL4AAAAGSURBVAMAe5wxA6EBW28AAAAASUVORK5CYIKJUE5HDQoaCgAAAA1JSERSAAAAIAAAACAIAgAAAPwY7aMAAAEDSURBVHic7JY9DoIwGIarEBy8gk5eQhITzmD0HBqZXBhJnDC6+MPuwkHUATTESSIOijcAVpuQEBNKobSNC89AaPnyPmlT2opSqw140gScqQX/F4jZrvfrgSztdHvJizqbqOo0r2Y8GjqXq+8/cwV4MOkJrnsLgk/aJBMUpkPunvfbJBCUSc9CIihKN4wVlQDPZmsayzUvAUzX9QXyEwMBJh0iCKKU7ZXlPmCRjhYcT+eSjsJ0QDlFcRQV1iBGUH69w1GGYWzbDpnAsg6gNIoywDsYrCJNm8Pnbm/yEuAdzP7kPEeVAwe556QOWgFMR+45eZBNEWk6maBCOqRR3+xqATVfAAAA//9WNLaJAAAABklEQVQDAHCOXmvIrjVyAAAAAElFTkSuQmCCiVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAABgUlEQVR4nOzYvUrDUBTA8aMJFesr6OSSXQULQneHvoW6KQaHLB0LThFd/OgjuOgbVCqohbhWaDrpC1hMOtl4IYtYuOfk5njIcP9bkxv4kab33satLa1AlVqEimVBWBaEZUFYlQO5mnMf72PAWl1b//3RPz70/SPKVZ7ntVq7g0HU6z1QQUU72N+jaPJms+/J5yRNvv4cZwMpTbsd0MePRrHjOHE8/hdQUY0qy7Lh8G3+OAPIQKOpLIhXA+VBBpowPNec5fyVUbq86oZnF5oBoiCl6XRO9WPkQBQNiIGIGpAB0TUqx3FrmtONxjYIahDQ0/PLcr2+tbkBUhpA71C//2hsMtAA5RmapikYZXYhcofUyhAEJ2CUev6SZBpFr4Wu0oHKr1PN5k5Rkw50f3cLpStqkpiH8tt8fdOlDBaaqekmubWMaBJd7Skm6f0QamL+o6jfDebppxJOELobpMT2lZmtXPPxgLg0wAJi1EB5EK9GtWBfCyNZEJYFYVkQVuVAPwAAAP//ICyIqQAAAAZJREFUAwCX4ZWuA434VAAAAABJRU5ErkJggg==";
+
+// src/ui/favicon.ts
+function decodeBase64(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+var faviconIco = decodeBase64(favicon_ico_b64_default);
+var CACHE_CONTROL = "public, max-age=86400";
+function faviconResponse(path) {
+  if (path === "/favicon.svg") {
+    return new Response(favicon_svg_default, {
+      headers: {
+        "content-type": "image/svg+xml; charset=utf-8",
+        "cache-control": CACHE_CONTROL
+      }
+    });
+  }
+  if (path === "/favicon.ico") {
+    return new Response(faviconIco, {
+      headers: {
+        "content-type": "image/x-icon",
+        "cache-control": CACHE_CONTROL
+      }
+    });
+  }
+  return null;
+}
+
 // src/endpoint/proxy.ts
 var SERVABLE_API_PATH_RE = /^\/(v1\/|completion|chat|embeddings|tokenize|health|props|slots|metrics)/;
 var LOGGED_API_PATH_RE = /^\/(v1\/|completion|chat|embeddings|tokenize)/;
@@ -358,10 +395,13 @@ async function handleEndpoint(request, env, ctx) {
   const t0 = Date.now();
   const url = new URL(request.url);
   const prefix = normalizePrefix(env.PUBLIC_PATH);
-  if (prefix && !matchesPrefix(url.pathname, prefix)) {
+  const prefixed = prefix !== "" && matchesPrefix(url.pathname, prefix);
+  const path = prefixed ? stripPrefix(url.pathname, prefix) : url.pathname;
+  const favicon = faviconResponse(path);
+  if (favicon) return favicon;
+  if (prefix && !prefixed) {
     return new Response("Not found", { status: 404 });
   }
-  const path = stripPrefix(url.pathname, prefix);
   const auth = request.headers.get("Authorization") || "";
   const authed = auth === `Bearer ${env.API_KEY}`;
   try {
@@ -629,6 +669,8 @@ var ui_page_default = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kaggle Monitor</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -1881,14 +1923,17 @@ function actionResponse(res) {
 }
 async function handleMonitor(request, env) {
   const url = new URL(request.url);
-  const prefix = normalizePrefix(env.MONITOR_PATH);
-  if (prefix && !matchesPrefix(url.pathname, prefix)) {
-    return new Response("Not found", { status: 404 });
-  }
   if (env.MONITOR_ENABLED === "false") {
     return new Response("Not found", { status: 404 });
   }
-  const path = stripPrefix(url.pathname, prefix);
+  const prefix = normalizePrefix(env.MONITOR_PATH);
+  const prefixed = prefix !== "" && matchesPrefix(url.pathname, prefix);
+  const path = prefixed ? stripPrefix(url.pathname, prefix) : url.pathname;
+  const favicon = faviconResponse(path);
+  if (favicon) return favicon;
+  if (prefix && !prefixed) {
+    return new Response("Not found", { status: 404 });
+  }
   if (path === "/api/status") {
     return jsonResponse(await statusJson(env));
   }

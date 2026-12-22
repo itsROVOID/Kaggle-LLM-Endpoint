@@ -8,6 +8,7 @@ import {
 import { matchesPrefix, normalizePrefix, stripPrefix } from "../lib/paths";
 import { statusJson } from "./status";
 import { renderUiPage } from "../ui/page";
+import { faviconResponse } from "../ui/favicon";
 
 function actionResponse(res: KernelActionResult): Response {
   return jsonResponse(
@@ -21,15 +22,17 @@ export async function handleMonitor(
   env: Env,
 ): Promise<Response> {
   const url = new URL(request.url);
-  const prefix = normalizePrefix(env.MONITOR_PATH);
-  if (prefix && !matchesPrefix(url.pathname, prefix)) {
-    return new Response("Not found", { status: 404 });
-  }
   if (env.MONITOR_ENABLED === "false") {
     return new Response("Not found", { status: 404 });
   }
-
-  const path = stripPrefix(url.pathname, prefix);
+  const prefix = normalizePrefix(env.MONITOR_PATH);
+  const prefixed = prefix !== "" && matchesPrefix(url.pathname, prefix);
+  const path = prefixed ? stripPrefix(url.pathname, prefix) : url.pathname;
+  const favicon = faviconResponse(path);
+  if (favicon) return favicon;
+  if (prefix && !prefixed) {
+    return new Response("Not found", { status: 404 });
+  }
   if (path === "/api/status") {
     return jsonResponse(await statusJson(env));
   }

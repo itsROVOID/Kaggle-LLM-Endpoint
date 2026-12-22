@@ -7,6 +7,8 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const uiEntry = path.join(root, "src/ui/app.ts");
 const templatePath = path.join(root, "src/ui/index.html");
 const stylesPath = path.join(root, "src/ui/styles.css");
+const faviconSvgPath = path.join(root, "assets/logo/kle-icon.svg");
+const faviconIcoPath = path.join(root, "assets/logo/favicon.ico");
 const workerEntry = path.join(root, "src/worker.ts");
 const servingRuntimeEntry = path.join(root, "src/serving/runtime.ts");
 const buildCacheRuntimeEntry = path.join(root, "src/kaggle/build-cache.ts");
@@ -57,14 +59,23 @@ const uiResult = await build({
   logLevel: "silent",
 });
 
-const [appScript, servingRuntime, buildCacheRuntime, template, styles] =
-  await Promise.all([
-    Promise.resolve(uiResult.outputFiles[0].text),
-    bundleNodeText(servingRuntimeEntry),
-    bundleNodeText(buildCacheRuntimeEntry),
-    readFile(templatePath, "utf8"),
-    readFile(stylesPath, "utf8"),
-  ]);
+const [
+  appScript,
+  servingRuntime,
+  buildCacheRuntime,
+  template,
+  styles,
+  faviconSvg,
+  faviconIco,
+] = await Promise.all([
+  Promise.resolve(uiResult.outputFiles[0].text),
+  bundleNodeText(servingRuntimeEntry),
+  bundleNodeText(buildCacheRuntimeEntry),
+  readFile(templatePath, "utf8"),
+  readFile(stylesPath, "utf8"),
+  readFile(faviconSvgPath, "utf8"),
+  readFile(faviconIcoPath),
+]);
 
 const html = template
   .replace("/*__STYLES__*/", () => styles)
@@ -84,6 +95,8 @@ await build({
     virtualModules({
       "virtual:ui-page": html,
       "virtual:serving-runtime": servingRuntime,
+      "virtual:favicon-svg": faviconSvg,
+      "virtual:favicon-ico-b64": faviconIco.toString("base64"),
     }),
   ],
 });
