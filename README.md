@@ -78,19 +78,20 @@ session caps mean the endpoint can be slow to wake or unavailable.
 
 ## Quick start (automated)
 
-[`scripts/setup.ts`](scripts/setup.ts) (bundled to `dist/setup.js`)
-automates the whole installation below — Kaggle build kernel + cache dataset,
-Cloudflare tunnel/DNS/KV, the merged Worker, routes — using your Kaggle API
-key and a Cloudflare API token. Node.js 18+ is required for building; the
+[`scripts/setup.ts`](scripts/setup.ts) (built to `dist/setup.js` by
+`npm run build` and run with `npm run setup`) automates the whole
+installation below — Kaggle build kernel + cache dataset, Cloudflare
+tunnel/DNS/KV, the merged Worker, routes — using your Kaggle API key and
+a Cloudflare API token. Node.js 18+ is required for building; the
 bundled installer and Worker have no npm runtime dependencies:
 
 ```bash
 git clone https://github.com/itsROVOID/Kaggle-LLM-Endpoint
 cd Kaggle-LLM-Endpoint
-npm install && npm run build  # build Worker + installer from TypeScript
-cp .env.example .env          # fill in your tokens/domain
-node dist/setup.js --dry-run  # see the plan first
-node dist/setup.js            # install
+npm install && npm run build    # build Worker + installer from TypeScript
+cp .env.example .env            # fill in your tokens/domain
+npm run setup -- --dry-run      # see the plan first
+npm run setup                   # install
 # already have the cache dataset? add --skip-build
 ```
 
@@ -121,7 +122,7 @@ artifacts in `dist/` (rebuild them after changing source):
 | `src/serving/` | Kaggle serving runtime, compiled and wrapped in a generated launcher |
 | `src/kaggle/` | Kaggle build-cache runtime and launcher helper |
 | `src/lib/` | Shared HTTP, Kaggle, chat aggregation, and logging helpers |
-| `scripts/setup.ts` | Automated installer CLI (bundled to `dist/setup.js`) |
+| `scripts/setup.ts` | Automated installer CLI (`npm run setup`; bundled to `dist/setup.js`) |
 | `build.ts` | `esbuild` bundling for `dist/worker.js` and `dist/setup.js` |
 | `tests/` | Worker/UI behavior tests |
 
@@ -132,7 +133,8 @@ npm test        # build + worker tests
 ```
 
 `dist/worker.js` is the artifact deployed to Cloudflare; `scripts/setup.ts`
-deploys it and updates both Worker routes.
+(run via `npm run setup` after `npm run build`) deploys it and updates both
+Worker routes.
 
 ---
 
@@ -163,7 +165,7 @@ hostnames and passes these as bindings — `ORIGIN_HOST`, `PUBLIC_URL`,
 `MONITOR_ENABLED`, `WEBUI_ENABLED` (plus optional `PUBLIC_PATH` /
 `MONITOR_PATH`) as plain-text vars; `KAGGLE_TOKEN`, `API_KEY`,
 `TUNNEL_TOKEN` as secrets — so the TypeScript sources in `src/` need no
-editing. Run `npm run build` after changing `src/`; `dist/setup.js`
+editing. Run `npm run build` after changing `src/`; then `npm run setup`
 deploys `dist/worker.js`. `.env` is gitignored; never commit it.
 
 ---
@@ -388,7 +390,8 @@ Trim them for this model if first-token latency matters.
 ## Step 8 — Monitor page (optional)
 
 The same Worker serves the monitor UI when you route a monitor hostname
-(e.g. `loyal-monitor.example.com/*` -> `loyal-kaggle`) and bind `LOGS`.
+(e.g. `loyal-monitor.example.com/*` -> `loyal-kaggle`) and optionally bind
+`LOGS` for request history.
 It shows the endpoint URL with copy button, kernel status with
 **Start or Stop plus Restart** controls (manual Kaggle kernel
 start/stop/restart via `POST /<secret-path>/api/kaggle/{start,restart,stop}`),
@@ -408,12 +411,12 @@ with `MONITOR_ENABLED=false` or hide the llama.cpp WebUI with
 - **Stop now / save GPU hours:** use the monitor page's **Stop**
   button, or delete the kernel
   (`kaggle kernels delete YOUR_KAGGLE_USERNAME/loyal-6gb-server`).
-  Start/Stop and Restart on the monitor page need the `TUNNEL_TOKEN`
-  binding on the Worker (`scripts/setup.ts` deploys it). The Worker stays
-  armed; the next authenticated request restarts it. Disable the Worker
-  route to keep it off.
+  Start and Restart on the monitor page need the `TUNNEL_TOKEN` binding
+  on the Worker (`scripts/setup.ts` deploys it); Stop only needs
+  `KAGGLE_TOKEN`. The Worker stays armed; the next authenticated request
+  restarts it. Disable the Worker route to keep it off.
 - **Disable a surface:** set `MONITOR_ENABLED=false` or
-  `WEBUI_ENABLED=false` in `.env` and rerun `node dist/setup.js`, or
+  `WEBUI_ENABLED=false` in `.env` and rerun `npm run setup`, or
   edit the Worker var in Cloudflare and redeploy. The monitor UI has
   no runtime settings toggles.
 - **Change server config:** edit `src/serving/runtime.ts` (and
@@ -468,7 +471,7 @@ with causes and fixes — check here first if something breaks.
    guidance (1024+), not a server change.
 8. **Context silently split:** initial config risked the default
    4-slot behavior dividing 200k context by four; fixed with
-   `--parallel 1` and verified via `/v1/models` meta `n_ctx: 204800`.
+   `--parallel 1` and verified via `/v1/models` meta `n_ctx: 262144`.
 9. **Old replica answering:** while a new kernel version started, the
    tunnel could still route some requests to the previous (32k-context)
    session. Any config change is only fully live once the old session
@@ -501,7 +504,7 @@ with causes and fixes — check here first if something breaks.
     client-side: OpenCode's model config declared a ~33k context limit
     while its own skills/tools/MCP/AGENTS.md setup is ~42k tokens —
     127% of the limit before the first message. Fix: set
-    `"limit": { "context": 204800, "output": 16384 }` in the OpenCode
+    `"limit": { "context": 262144, "output": 16384 }` in the OpenCode
     model entry. Even fixed, that ~42k setup overhead costs ~2 minutes
     of prompt ingestion on the first request at ~290 tok/s (prompt
     cache helps later turns).
