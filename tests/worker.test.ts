@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import worker from "../dist/worker.js";
+import { normalizeKernelStatus } from "../src/lib/kernel-status";
 
 const originalFetch = globalThis.fetch;
 
@@ -244,6 +246,86 @@ test("status API omits settings and reports merged status data", async () => {
   assert.equal(data.metrics.prompt_tokens_total, 12);
   assert.equal(data.props.total_slots, 1);
   assert.equal(data.api_key, null);
+});
+
+test("status API normalizes cancelAcknowledged kernel state", async () => {
+  globalThis.fetch = async (input) => {
+    const url = requestUrl(input);
+    if (url.includes("/kernels/quota")) {
+      return Response.json({});
+    }
+    if (url.includes("kernelSlug=loyal-6gb-server")) {
+      return Response.json({ status: "cancelAcknowledged" });
+    }
+    if (url.includes("kernelSlug=loyal-build-cache")) {
+      return Response.json({ status: "cancelAcknowledged" });
+    }
+    if (url === "https://origin.test/health") {
+      return new Response("tunnel down", { status: 530 });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  };
+
+  const res = await worker.fetch(
+    new Request("https://monitor.test/api/status"),
+    baseEnv,
+    ctx,
+  );
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.kernel.status, "stopped");
+  assert.equal(data.build_kernel.status, "stopped");
+});
+
+test("start action normalizes raw Kaggle status in its message", async () => {
+  globalThis.fetch = async (input, init) => {
+    const url = requestUrl(input);
+    if (url.includes("/kernels/push") && init?.method === "POST") {
+      return Response.json({ status: "cancelAcknowledged" });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  };
+
+  const res = await worker.fetch(
+    new Request("https://monitor.test/api/kaggle/start", { method: "POST" }),
+    baseEnv,
+    ctx,
+  );
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.ok, true);
+  assert.match(data.message, /Start requested \(stopped\)/);
+});
+
+test("README stays in sync with the TypeScript layout", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const pkg = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  assert.match(readme, /scripts\/setup\.ts/);
+  assert.match(readme, /npm run setup/);
+  assert.equal(typeof pkg.scripts?.setup, "string");
+  assert.doesNotMatch(
+    readme,
+    /scripts\/setup\.py|src\/serving_template\.py|src\/autostart-worker\.js|src\/monitor-worker\.js/,
+  );
+});
+
+test("normalizeKernelStatus maps cancelled Kaggle states", () => {
+  assert.equal(normalizeKernelStatus("cancelAcknowledged"), "stopped");
+  assert.equal(normalizeKernelStatus("CANCEL_ACKNOWLEDGED"), "stopped");
+  assert.equal(normalizeKernelStatus("  cancel acknowledged  "), "stopped");
+  assert.equal(normalizeKernelStatus("canceled"), "stopped");
+  assert.equal(normalizeKernelStatus("cancelRequested"), "stopping");
+  assert.equal(normalizeKernelStatus("cancelling"), "stopping");
+  assert.equal(normalizeKernelStatus("stopped"), "stopped");
+  assert.equal(normalizeKernelStatus("running"), "running");
+  assert.equal(normalizeKernelStatus("queued"), "queued");
+  assert.equal(normalizeKernelStatus("error"), "error");
+  assert.equal(normalizeKernelStatus("complete"), "complete");
+  assert.equal(normalizeKernelStatus(""), "unknown");
+  assert.equal(normalizeKernelStatus(null), "unknown");
+  assert.equal(normalizeKernelStatus(42), "unknown");
 });
 
 test("cold endpoint requests return the 503 contract and start the kernel", async () => {

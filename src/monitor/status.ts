@@ -1,5 +1,6 @@
 import type { Env } from "../types";
 import { jget } from "../lib/http";
+import { normalizeKernelStatus } from "../lib/kernel-status";
 import {
   BUILD_KERNEL_SLUG,
   KAGGLE,
@@ -79,12 +80,12 @@ export async function statusJson(env: Env): Promise<Record<string, any>> {
     },
     kernel: {
       slug: `${env.KAGGLE_USERNAME}/${KERNEL_SLUG}`,
-      status: kernel.body?.status || "unknown",
+      status: normalizeKernelStatus(kernel.body?.status),
       failure_message: kernel.body?.failureMessage || "",
     },
     build_kernel: {
       slug: `${env.KAGGLE_USERNAME}/${BUILD_KERNEL_SLUG}`,
-      status: buildKernel.body?.status || "unknown",
+      status: normalizeKernelStatus(buildKernel.body?.status),
     },
     gpu_quota: g
       ? {

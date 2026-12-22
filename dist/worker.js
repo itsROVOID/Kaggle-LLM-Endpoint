@@ -131,6 +131,22 @@ function htmlResponse(body) {
   });
 }
 
+// src/lib/kernel-status.ts
+var STOPPED_STATUSES = /* @__PURE__ */ new Set(["cancelacknowledged", "cancelled", "canceled"]);
+var STOPPING_STATUSES = /* @__PURE__ */ new Set(["cancelrequested", "cancelling", "canceling"]);
+function statusKey(value) {
+  return String(value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+}
+function normalizeKernelStatus(value) {
+  if (typeof value !== "string") return "unknown";
+  const raw = value.trim();
+  const key = statusKey(raw);
+  if (!key) return "unknown";
+  if (STOPPED_STATUSES.has(key)) return "stopped";
+  if (STOPPING_STATUSES.has(key)) return "stopping";
+  return raw;
+}
+
 // virtual:serving-runtime
 var serving_runtime_default = '// src/serving/runtime.ts\nimport { spawn, spawnSync } from "node:child_process";\nimport fs from "node:fs";\nimport path from "node:path";\nimport { Readable } from "node:stream";\nimport { pipeline } from "node:stream/promises";\nvar API_KEY = process.env.KAGGLE_API_KEY || "";\nvar TUNNEL_TOKEN = process.env.KAGGLE_TUNNEL_TOKEN || "";\nvar IDLE_LIMIT = Number(process.env.KAGGLE_IDLE_SECONDS || 1800);\nvar MODEL_URL = "https://huggingface.co/Kujirachan/Loyal-6GB-CHiPS-Abliterated-GGUF/resolve/main/loyal-6gb-CHiPS-Abliterated-Q8_0-edits.gguf";\nvar CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64";\nif (!API_KEY || !TUNNEL_TOKEN) {\n  console.error("Missing KAGGLE_API_KEY or KAGGLE_TUNNEL_TOKEN");\n  process.exit(1);\n}\nfunction sleep(ms) {\n  return new Promise((resolve) => setTimeout(resolve, ms));\n}\nfunction findFiles(root, basename) {\n  const found = [];\n  const walk = (dir) => {\n    let entries;\n    try {\n      entries = fs.readdirSync(dir, { withFileTypes: true });\n    } catch {\n      return;\n    }\n    for (const entry of entries) {\n      const full = path.join(dir, entry.name);\n      if (entry.isDirectory()) walk(full);\n      else if (entry.name === basename) found.push(full);\n    }\n  };\n  walk(root);\n  return found;\n}\nasync function download(url, dest) {\n  const res = await fetch(url, { redirect: "follow" });\n  if (!res.ok) throw new Error(`download failed (${res.status}): ${url}`);\n  if (!res.body) {\n    fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));\n  } else {\n    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(dest));\n  }\n}\nfunction tail(file, maxBytes) {\n  try {\n    const text = fs.readFileSync(file, "utf8");\n    return text.slice(-maxBytes);\n  } catch {\n    return "";\n  }\n}\nfunction linkSharedLibraries(dir) {\n  for (const name of fs.readdirSync(dir)) {\n    if (!/\\.so(\\.\\d+){3,}$/.test(name)) continue;\n    const base = name.replace(/\\.so\\..*$/, ".so");\n    const major = name.replace(/^(.*\\.so\\.\\d+).*$/, "$1");\n    for (const link of /* @__PURE__ */ new Set([base, major])) {\n      const target = path.join(dir, link);\n      try {\n        fs.rmSync(target, { force: true });\n      } catch {\n      }\n      fs.symlinkSync(name, target);\n    }\n  }\n}\nfunction findLibCuda() {\n  const r = spawnSync(\n    "sh",\n    ["-c", "find /usr -name \'libcuda.so.1\' 2>/dev/null | head -1"],\n    { encoding: "utf8" }\n  );\n  return (r.stdout || "").trim();\n}\nprocess.chdir("/kaggle/working");\nvar t0 = Date.now();\nvar candidates = findFiles("/kaggle/input", "llama-server");\nconsole.log("cache candidates", candidates);\nif (!candidates.length) {\n  console.log("NO CACHE DATASET");\n  process.exit(1);\n}\nvar src = path.dirname(candidates[0]);\nconsole.log("+ copying cached binaries from", src);\nfs.mkdirSync("bin", { recursive: true });\nfs.cpSync(src, "bin", { recursive: true, force: true });\nfs.chmodSync(path.join("bin", "llama-server"), 493);\nlinkSharedLibraries("bin");\nconsole.log("binaries ready");\nconsole.log("+ downloading model");\nawait download(MODEL_URL, "model.gguf");\nconsole.log("model ready");\nconsole.log("+ downloading cloudflared");\nawait download(CLOUDFLARED_URL, "cloudflared");\nfs.chmodSync("cloudflared", 493);\nvar libcuda = findLibCuda();\nconsole.log("libcuda at", libcuda);\nvar libraryPath = "/kaggle/working/bin" + (libcuda ? ":" + path.dirname(libcuda) : "");\nvar serverLogFd = fs.openSync("llama-server.log", "w");\nvar srv = spawn(\n  "/kaggle/working/bin/llama-server",\n  [\n    "-m",\n    "/kaggle/working/model.gguf",\n    "--host",\n    "127.0.0.1",\n    "--port",\n    "8080",\n    "-ngl",\n    "99",\n    "-fa",\n    "on",\n    "--jinja",\n    "-c",\n    "262144",\n    "--parallel",\n    "1",\n    "--batch-size",\n    "4096",\n    "--ubatch-size",\n    "1024",\n    "--cache-type-k",\n    "q8_0",\n    "--cache-type-v",\n    "q8_0",\n    "--threads",\n    "4",\n    "--split-mode",\n    "layer",\n    "--tensor-split",\n    "1,1",\n    "--ctx-checkpoints",\n    "0",\n    "--temp",\n    "1.0",\n    "--top-p",\n    "0.95",\n    "--top-k",\n    "20",\n    "--min-p",\n    "0",\n    "--presence-penalty",\n    "1.5",\n    "--api-key",\n    API_KEY,\n    "--alias",\n    "loyal-6gb-chips-abliterated",\n    "--slots",\n    "--metrics"\n  ],\n  {\n    env: { ...process.env, LD_LIBRARY_PATH: libraryPath },\n    stdio: ["ignore", serverLogFd, serverLogFd]\n  }\n);\nfs.closeSync(serverLogFd);\nconsole.log("llama-server pid", srv.pid);\nvar healthy = false;\nfor (let i = 0; i < 60; i++) {\n  await sleep(5e3);\n  try {\n    const resp = await fetch("http://127.0.0.1:8080/health", {\n      signal: AbortSignal.timeout(5e3)\n    });\n    if (resp.status === 200) {\n      console.log(\n        "health",\n        resp.status,\n        "after",\n        Math.floor((Date.now() - t0) / 1e3),\n        "s"\n      );\n      healthy = true;\n      break;\n    }\n  } catch {\n  }\n  if (srv.exitCode !== null) {\n    console.log("SERVER DIED", srv.exitCode);\n    console.log(tail("llama-server.log", 4e3));\n    process.exit(1);\n  }\n}\nif (!healthy) {\n  console.log("HEALTH TIMEOUT");\n  console.log(tail("llama-server.log", 4e3));\n  process.exit(1);\n}\nvar tunnelLogFd = fs.openSync("cloudflared.log", "w");\nvar tun = spawn(\n  "/kaggle/working/cloudflared",\n  ["tunnel", "--no-autoupdate", "run", "--token", TUNNEL_TOKEN],\n  { stdio: ["ignore", tunnelLogFd, tunnelLogFd] }\n);\nfs.closeSync(tunnelLogFd);\nconsole.log("READY cold_start_s=", Math.floor((Date.now() - t0) / 1e3));\nvar lastActive = Date.now();\nvar lastLogSize = 0;\nfor (; ; ) {\n  await sleep(3e4);\n  let busy = false;\n  try {\n    const resp = await fetch("http://127.0.0.1:8080/slots", {\n      headers: { Authorization: `Bearer ${API_KEY}` },\n      signal: AbortSignal.timeout(5e3)\n    });\n    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);\n    const slots = await resp.json();\n    busy = Array.isArray(slots) && slots.some((s) => s.is_processing);\n    const nPast = Math.max(\n      0,\n      ...Array.isArray(slots) ? slots.map((s) => s.n_past || 0) : []\n    );\n    if (nPast !== lastLogSize) {\n      busy = true;\n      lastLogSize = nPast;\n    }\n  } catch (e) {\n    console.log("slots check failed", e);\n  }\n  if (busy) lastActive = Date.now();\n  const idle = Math.floor((Date.now() - lastActive) / 1e3);\n  if (idle % 300 < 30) {\n    console.log("idle_s", idle, "busy", busy);\n  }\n  if (srv.exitCode !== null || tun.exitCode !== null) {\n    console.log("PROCESS DIED srv", srv.exitCode, "tun", tun.exitCode);\n    console.log(tail("llama-server.log", 3e3));\n    process.exit(1);\n  }\n  if (idle >= IDLE_LIMIT) {\n    console.log("IDLE SHUTDOWN after", idle, "s");\n    srv.kill("SIGTERM");\n    tun.kill("SIGTERM");\n    process.exit(0);\n  }\n}\n';
 
@@ -237,7 +253,9 @@ async function pushKernel(env) {
     } catch {
     }
     if (r.ok) {
-      const st = body?.status || body?.kernel?.status || "pushed";
+      const st = normalizeKernelStatus(
+        body?.status || body?.kernel?.status || "pushed"
+      );
       return {
         ok: true,
         status: 200,
@@ -289,7 +307,7 @@ async function deleteKernel(env) {
 }
 async function kernelStatusText(env) {
   const r = await fetchKernelStatus(env);
-  return String(r.body?.status || "unknown");
+  return normalizeKernelStatus(r.body?.status);
 }
 async function restartKernel(env) {
   const stop = await deleteKernel(env);
@@ -566,12 +584,12 @@ async function statusJson(env) {
     },
     kernel: {
       slug: `${env.KAGGLE_USERNAME}/${KERNEL_SLUG}`,
-      status: kernel.body?.status || "unknown",
+      status: normalizeKernelStatus(kernel.body?.status),
       failure_message: kernel.body?.failureMessage || ""
     },
     build_kernel: {
       slug: `${env.KAGGLE_USERNAME}/${BUILD_KERNEL_SLUG}`,
-      status: buildKernel.body?.status || "unknown"
+      status: normalizeKernelStatus(buildKernel.body?.status)
     },
     gpu_quota: g ? {
       used_seconds: used,

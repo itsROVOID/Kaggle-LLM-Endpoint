@@ -1,5 +1,6 @@
 import type { Env } from "../types";
 import { jget } from "./http";
+import { normalizeKernelStatus } from "./kernel-status";
 import { renderServingScript } from "./script";
 
 export const KAGGLE = "https://www.kaggle.com/api/v1";
@@ -61,7 +62,9 @@ export async function pushKernel(env: Env): Promise<KernelActionResult> {
       body = JSON.parse(text);
     } catch {}
     if (r.ok) {
-      const st = body?.status || body?.kernel?.status || "pushed";
+      const st = normalizeKernelStatus(
+        body?.status || body?.kernel?.status || "pushed",
+      );
       return {
         ok: true,
         status: 200,
@@ -116,7 +119,7 @@ export async function deleteKernel(env: Env): Promise<KernelActionResult> {
 
 export async function kernelStatusText(env: Env): Promise<string> {
   const r = await fetchKernelStatus(env);
-  return String(r.body?.status || "unknown");
+  return normalizeKernelStatus(r.body?.status);
 }
 
 export async function restartKernel(env: Env): Promise<KernelActionResult> {
