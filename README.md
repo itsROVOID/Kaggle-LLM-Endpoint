@@ -1,8 +1,8 @@
-# Auto-Starting LLM Endpoint on Kaggle
+# KLE — Auto-Starting LLM Endpoint on Kaggle
 
-A step-by-step guide to serving a GGUF language model on Kaggle's free
-dual-T4 notebooks, behind your own domain, with an endpoint that wakes
-itself up on request and sleeps when idle.
+**KLE** (**Kaggle LLM Endpoint**) is a step-by-step guide to serving a GGUF
+language model on Kaggle's free dual-T4 notebooks, behind your own domain,
+with an endpoint that wakes itself up on request and sleeps when idle.
 
 **Recommended model:**
 [Loyal-6GB-CHiPS-Abliterated](https://huggingface.co/Kujirachan/Loyal-6GB-CHiPS-Abliterated-GGUF)
