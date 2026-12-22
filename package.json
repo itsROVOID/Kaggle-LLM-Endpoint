@@ -1,0 +1,17 @@
+{
+  "name": "kaggle-llm-endpoint",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsx build.ts",
+    "check": "tsc --noEmit",
+    "setup": "node dist/setup.js",
+    "test": "npm run build && node --import tsx --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.7.0"
+  }
+}

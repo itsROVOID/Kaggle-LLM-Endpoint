@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kaggle Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/*__STYLES__*/
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="scrim" id="scrim"></div>
+  <aside id="sidebar">
+    <div class="brand">
+      <b>Kaggle Monitor</b>
+      <button class="icon-btn side-toggle" id="side-toggle" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="4"/>
+          <path d="M9 4v16"/>
+          <path d="M4 8a4 4 0 0 1 4-4h1v16H8a4 4 0 0 1-4-4V8z" fill="currentColor" stroke="none"/>
+        </svg>
+      </button>
+      <button class="icon-btn sidebar-close" id="sidebar-close" type="button" title="Close menu" aria-label="Close menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="navlabel">Platform</div>
+    <button class="navitem active" data-view="dashboard" title="Dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      <span>Dashboard</span>
+    </button>
+    <button class="navitem" data-view="logs" title="Logs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>
+      <span>Logs</span>
+    </button>
+    <div class="sidebar-foot">
+      <div class="theme-controls">
+        <div class="theme-switch">
+          <span class="theme-icon theme-sun" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
+          </span>
+          <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="true" aria-label="Switch to light theme" title="Switch to light theme">
+            <span class="theme-knob"></span>
+          </button>
+          <span class="theme-icon theme-moon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.6 6.6 0 0 0 10.7 10.7z"/></svg>
+          </span>
+        </div>
+        <div class="dropdown theme-collapsed" id="dd-theme" data-dropdown="theme" data-value="dark">
+          <button class="dropdown-trigger theme-button" id="theme-menu-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Theme" title="Theme">
+            <span class="theme-mark" id="theme-mark" aria-hidden="true"></span>
+          </button>
+          <div class="dropdown-menu dropdown-menu-up" role="listbox" aria-label="Theme">
+            <button class="dropdown-option selected" type="button" role="option" aria-selected="true" data-value="dark">Dark</button>
+            <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="light">Light</button>
+          </div>
+        </div>
+      </div>
+      <a class="icon-btn github-link" href="https://github.com/itsROVOID/Kaggle-LLM-Endpoint" target="_blank" rel="noopener noreferrer" title="GitHub repository" aria-label="GitHub repository">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+    </div>
+  </aside>
+
+  <main>
+    <div class="mobilebar">
+      <button class="icon-btn" id="menu-btn" type="button" title="Open menu" aria-label="Open menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <b id="mobile-title">Kaggle Monitor</b>
+    </div>
+
+    <section class="view active" id="view-dashboard">
+      <div class="headrow">
+        <h1>Kaggle Monitor</h1>
+        <span class="checked" id="checked">loading…</span>
+      </div>
+
+      <div class="stats">
+        <div class="card">
+          <div class="label">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg>
+            GPU session (kernel)
+          </div>
+          <div class="big"><span id="kernel-state">…</span><span class="bigmeta" id="kernel-meta"></span></div>
+          <div class="actions">
+            <button class="btn" id="btn-start" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start</button>
+            <button class="btn ghost" id="btn-stop" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Stop</button>
+            <button class="btn ghost" id="btn-restart" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>Restart</button>
+          </div>
+          <div class="action-msg" id="kernel-action-msg"></div>
+        </div>
+        <div class="card">
+          <div class="label">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2M6 11v2M10 11v2M14 11v2"/></svg>
+            GPU quota remaining
+          </div>
+          <div class="big"><span id="quota-big">…</span><span class="bigmeta" id="quota-meta"></span></div>
+          <div class="bar"><div id="quota-bar" style="width:0%"></div></div>
+        </div>
+        <div class="card">
+          <div class="label">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a7 7 0 0 1 7 7c0 2.4-1.2 4.2-2.6 5.6-.9.9-1.4 2.1-1.4 3.4H9c0-1.3-.5-2.5-1.4-3.4C6.2 13.2 5 11.4 5 9a7 7 0 0 1 7-7z"/><path d="M9 22h6"/></svg>
+            Model / slot
+          </div>
+          <div class="big"><span id="model-big">…</span><span class="bigmeta" id="model-meta"></span></div>
+        </div>
+      </div>
+
+      <div class="card section-card">
+        <div class="conn-grid">
+          <div class="field">
+            <div class="label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              Endpoint
+            </div>
+            <div class="keyrow">
+              <code class="key" id="endpoint-url">your endpoint</code>
+              <button class="icon-btn" id="endpoint-copy" type="button" title="Copy endpoint URL" aria-label="Copy endpoint URL"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+            </div>
+          </div>
+          <div class="field">
+            <div class="label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L19 3m-4 1 3 3"/></svg>
+              API key
+            </div>
+            <div class="keyrow">
+              <span class="key" id="api-key">••••••••••••••••••••</span>
+              <button class="icon-btn" id="key-toggle" type="button" title="Show API key" aria-label="Show API key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
+              <button class="icon-btn" id="key-copy" type="button" title="Copy API key" aria-label="Copy API key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+            </div>
+          </div>
+          <div class="field">
+            <div class="label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>
+              Model ID
+            </div>
+            <div class="keyrow">
+              <span class="key" id="model-id">…</span>
+              <button class="icon-btn" id="model-copy" type="button" title="Copy model ID" aria-label="Copy model ID"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="server-grid">
+        <div class="card panel">
+          <div class="label panel-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-6 4 3 5-8"/></svg>
+            Server metrics (llama.cpp)
+          </div>
+          <div class="data-grid" id="metrics-grid"></div>
+        </div>
+        <div class="card panel">
+          <div class="label panel-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>
+            Server props
+          </div>
+          <div class="data-grid" id="props-detail"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-logs">
+      <div class="headrow">
+        <div><h1>Logs</h1><div class="sub">Recent API requests via the endpoint · last 7 days</div></div>
+        <span class="count" id="log-count"></span>
+      </div>
+      <div class="card">
+        <div class="log-toolbar">
+          <div class="log-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="log-search" type="search" placeholder="Search path, method, status…" aria-label="Search logs">
+          </div>
+          <div class="dropdown" id="dd-log-method" data-dropdown="log-method" data-value="">
+            <button class="dropdown-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter by method">
+              <span class="dropdown-value">All methods</span>
+              <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="dropdown-menu" role="listbox" aria-label="Filter by method">
+              <button class="dropdown-option selected" type="button" role="option" aria-selected="true" data-value="">All methods</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="GET">GET</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="POST">POST</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="PUT">PUT</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="DELETE">DELETE</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="OPTIONS">OPTIONS</button>
+            </div>
+          </div>
+          <div class="dropdown" id="dd-log-status" data-dropdown="log-status" data-value="">
+            <button class="dropdown-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter by status">
+              <span class="dropdown-value">All statuses</span>
+              <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="dropdown-menu" role="listbox" aria-label="Filter by status">
+              <button class="dropdown-option selected" type="button" role="option" aria-selected="true" data-value="">All statuses</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="2xx">2xx</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="3xx">3xx</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="4xx">4xx</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="5xx">5xx</button>
+            </div>
+          </div>
+          <div class="dropdown" id="dd-log-event" data-dropdown="log-event" data-value="">
+            <button class="dropdown-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter by event">
+              <span class="dropdown-value">All events</span>
+              <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="dropdown-menu" role="listbox" aria-label="Filter by event">
+              <button class="dropdown-option selected" type="button" role="option" aria-selected="true" data-value="">All events</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="request">Request</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="aggregated">Aggregated</button>
+              <button class="dropdown-option" type="button" role="option" aria-selected="false" data-value="cold_start">Cold start</button>
+            </div>
+          </div>
+          <div class="toolbar-actions">
+            <button class="btn ghost" id="log-reset" type="button">Reset</button>
+            <button class="btn ghost" id="log-export-csv" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Export CSV</button>
+            <button class="btn ghost" id="log-export-json" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Export JSON</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="logtable">
+            <thead><tr><th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>Latency</th><th>Event</th><th>Auth</th></tr></thead>
+            <tbody id="log-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+/*__SCRIPT__*/
+</script>
+</body>
+</html>

@@ -19,8 +19,9 @@ to skip for standard models.
   when it's asleep (cold start ~2–5 min, no recompiling)
 - 💤 **Auto-stop** after 30 minutes idle, so you don't waste GPU hours
 - 🧠 **256k context** with the recommended model (262,144 tokens, its trained maximum)
-- 📊 **Monitor page** — endpoint health, kernel status, remaining GPU
-  quota, server metrics, recent API requests
+- 📊 **Monitor page** — kernel status/controls, remaining GPU quota,
+  model slot, server metrics/props, recent API requests with filters/export,
+  and a dark/light theme switch
 
 Loyal is a reasoning model — give clients `max_tokens` ≥ 1024.
 
@@ -30,6 +31,7 @@ Loyal is a reasoning model — give clients `max_tokens` ≥ 1024.
 
 - [Disclaimer](#disclaimer)
 - [Quick start (automated)](#quick-start-automated)
+- [Development](#development)
 - [Environment variables](#environment-variables)
 - [How it works](#how-it-works)
 - [What you need](#what-you-need)
@@ -39,7 +41,7 @@ Loyal is a reasoning model — give clients `max_tokens` ≥ 1024.
   - [Step 3 — Upload the binary cache](#step-3--upload-the-binary-cache-as-a-private-dataset)
   - [Step 4 — Cloudflare Tunnel + DNS](#step-4--cloudflare-tunnel--dns)
   - [Step 5 — The serving kernel script](#step-5--the-serving-kernel-script)
-  - [Step 6 — Auto-start Worker](#step-6--auto-start-worker)
+  - [Step 6 — Deploy the merged Worker](#step-6--deploy-the-merged-worker)
   - [Step 7 — Test it](#step-7--test-it)
   - [Step 8 — Monitor page](#step-8--monitor-page-optional)
 - [Day-to-day operations](#day-to-day-operations)
@@ -76,24 +78,28 @@ session caps mean the endpoint can be slow to wake or unavailable.
 
 ## Quick start (automated)
 
-[`scripts/setup.py`](scripts/setup.py) automates the whole installation
-below — Kaggle build kernel + cache dataset, Cloudflare tunnel/DNS/KV,
-both Workers, routes — using your Kaggle API key and a Cloudflare API
-token. Python 3.9+, no dependencies:
+[`scripts/setup.ts`](scripts/setup.ts) (bundled to `dist/setup.js`)
+automates the whole installation below — Kaggle build kernel + cache dataset,
+Cloudflare tunnel/DNS/KV, the merged Worker, routes — using your Kaggle API
+key and a Cloudflare API token. Node.js 18+ is required for building; the
+bundled installer and Worker have no npm runtime dependencies:
 
 ```bash
 git clone https://github.com/itsROVOID/Kaggle-LLM-Endpoint
 cd Kaggle-LLM-Endpoint
-cp .env.example .env     # fill in your tokens/domain
-python3 scripts/setup.py --dry-run   # see the plan first
-python3 scripts/setup.py             # install
+npm install && npm run build  # build Worker + installer from TypeScript
+cp .env.example .env          # fill in your tokens/domain
+node dist/setup.js --dry-run  # see the plan first
+node dist/setup.js            # install
 # already have the cache dataset? add --skip-build
 ```
 
 It reads everything from `.env` (see [`.env.example`](.env.example);
-anything missing is prompted), deploys the ready-to-work scripts in
-[`src/`](src/) with your values as Worker bindings, and prints your
-endpoint + API key at the end. `.env` is gitignored — never commit it. The Cloudflare token needs: Workers Scripts Edit, Cloudflare
+anything missing is prompted), deploys the ready-to-work TypeScript Worker
+in [`src/`](src/) (built to `dist/worker.js`) with your values as Worker
+bindings, and prints your endpoint + API key at the end. To rebuild after
+editing the source: `npm install && npm run build`. `.env` is gitignored —
+never commit it. The Cloudflare token needs: Workers Scripts Edit, Cloudflare
 Tunnel Edit, Workers KV Storage Edit, DNS Edit, Workers Routes Edit.
 
 Prefer doing it by hand, or want to understand each piece? The manual
@@ -101,10 +107,39 @@ method follows — it's exactly what the script automates.
 
 ---
 
+## Development
+
+All maintained source is TypeScript; the Worker and installer are bundled
+artifacts in `dist/` (rebuild them after changing source):
+
+| Path | Purpose |
+|---|---|
+| `src/worker.ts` | Single Worker entrypoint dispatching endpoint vs monitor host |
+| `src/endpoint/proxy.ts` | Warm proxy, cold-start wake contract, stream aggregation |
+| `src/monitor/` | Monitor API routes and status aggregation |
+| `src/ui/` | Monitor HTML, CSS, and browser TypeScript (compiled into the Worker) |
+| `src/serving/` | Kaggle serving runtime, compiled and wrapped in a generated launcher |
+| `src/kaggle/` | Kaggle build-cache runtime and launcher helper |
+| `src/lib/` | Shared HTTP, Kaggle, chat aggregation, and logging helpers |
+| `scripts/setup.ts` | Automated installer CLI (bundled to `dist/setup.js`) |
+| `build.ts` | `esbuild` bundling for `dist/worker.js` and `dist/setup.js` |
+| `tests/` | Worker/UI behavior tests |
+
+```bash
+npm run build   # bundle dist/worker.js and dist/setup.js
+npm run check   # TypeScript type-check
+npm test        # build + worker tests
+```
+
+`dist/worker.js` is the artifact deployed to Cloudflare; `scripts/setup.ts`
+deploys it and updates both Worker routes.
+
+---
+
 ## Environment variables
 
 Copy [`.env.example`](.env.example) to `.env` and fill it in.
-`scripts/setup.py` reads `.env` automatically (real environment
+`scripts/setup.ts` reads `.env` automatically (real environment
 variables take precedence; anything still missing is prompted).
 
 | Variable | Required | Description |
@@ -116,14 +151,20 @@ variables take precedence; anything still missing is prompted).
 | `PUBLIC_HOST` | — | Public API + WebUI hostname (default `loyal.<DOMAIN>`) |
 | `ORIGIN_HOST` | — | Tunnel origin hostname (default `loyal-origin.<DOMAIN>`) |
 | `MONITOR_HOST` | — | Monitor page hostname (default `loyal-monitor.<DOMAIN>`) |
-| `MONITOR_ENABLED` | — | `false` disables the monitor URL completely (404). Also toggleable live in monitor Settings; re-enable via authenticated `POST /<MONITOR_PATH>/api/settings` or redeploy |
-| `WEBUI_ENABLED` | — | `false` disables the llama.cpp WebUI completely (API only). Also toggleable live in monitor Settings |
+| `PUBLIC_PATH` | — | Optional secret URL prefix for the endpoint host (e.g. `s3cr3t`) |
+| `MONITOR_PATH` | — | Optional secret URL prefix for the monitor host; also gates whether the monitor UI shows the API key |
+| `MONITOR_ENABLED` | — | `false` disables the monitor URL completely (404). Worker var only — set here or in Cloudflare, not in the monitor UI |
+| `WEBUI_ENABLED` | — | `false` disables the llama.cpp WebUI completely (API only). Worker var only — set here or in Cloudflare, not in the monitor UI |
 | `ENDPOINT_API_KEY` | — | API key clients must send. Leave empty and the installer generates one and prints it once |
 
-The installer passes these to the Workers as bindings — `ORIGIN_HOST`,
-`PUBLIC_HOST`, `KAGGLE_USERNAME` as plain-text vars; `KAGGLE_TOKEN`,
-`API_KEY`, `TUNNEL_TOKEN` as secrets — so the scripts in `src/` need
-no editing. `.env` is gitignored; never commit it.
+The installer publishes one Worker (`loyal-kaggle`) routed on both
+hostnames and passes these as bindings — `ORIGIN_HOST`, `PUBLIC_URL`,
+`PUBLIC_HOST`, `MONITOR_HOST`, `KAGGLE_USERNAME`,
+`MONITOR_ENABLED`, `WEBUI_ENABLED` (plus optional `PUBLIC_PATH` /
+`MONITOR_PATH`) as plain-text vars; `KAGGLE_TOKEN`, `API_KEY`,
+`TUNNEL_TOKEN` as secrets — so the TypeScript sources in `src/` need no
+editing. Run `npm run build` after changing `src/`; `dist/setup.js`
+deploys `dist/worker.js`. `.env` is gitignored; never commit it.
 
 ---
 
@@ -156,11 +197,11 @@ llama.cpp — or use a prebuilt release — and skip the patch.
 |---|---|
 | Kaggle account | Phone-verified, GPU quota (30 h/week) |
 | Cloudflare account + a domain | Free plan is fine (Workers + Tunnel) |
-| Python 3 + `pip install kaggle` | For pushing kernels/datasets |
+| Node.js 18+ | Required for the TypeScript installer/Worker build; optional `kaggle` CLI if deploying kernels/datasets by hand |
 | ~1 hour | Mostly waiting for the one-time compile |
 
 Throughout, replace `YOUR_KAGGLE_USERNAME`, `loyal.example.com`, etc.
-with your own values. The real, ready-to-run code is in [`src/`](src/) and [`scripts/`](scripts/) — you only set env vars (see [`.env.example`](.env.example)).
+with your own values. The real, ready-to-run code is in [`src/`](src/) (TypeScript modules, bundled to `dist/worker.js`) and [`scripts/`](scripts/) — you only set env vars (see [`.env.example`](.env.example)).
 
 ---
 
@@ -235,7 +276,11 @@ script in Step 5 recreates the `.so` symlinks at boot.
 
 ## Step 5 — The serving kernel script
 
-Use [`src/serving_template.py`](src/serving_template.py) (the installer deploys it as-is).
+Use the TypeScript serving runtime in [`src/serving/runtime.ts`](src/serving/runtime.ts)
+(the Worker bundles it to JavaScript and wraps it in a generated launcher
+because Kaggle kernels require a Python entrypoint; both the serving and
+automated build-cache kernels need `node` or `nodejs` available). The
+automated installer uses the same wrapper for [`src/kaggle/build-cache.ts`](src/kaggle/build-cache.ts).
 At boot it:
 
 1. Finds `llama-server` in the attached cache dataset, copies it to a
@@ -269,20 +314,28 @@ At boot it:
 6. Polls `/slots` every 30 s; exits after 30 min with no activity.
    (Don't detect idle via log-file size — the polling itself logs.)
 
-The script contains `__API_KEY__`, `__TUNNEL_TOKEN__`,
-`__IDLE_SECONDS__` placeholders — the Worker fills them in when it
-pushes the kernel, so no secrets live in the template.
+The Worker fills the API key, tunnel token, and idle timeout into the
+generated launcher as environment variables when it pushes the kernel, so
+no secrets live in the TypeScript runtime source.
 
-## Step 6 — Auto-start Worker
+## Step 6 — Deploy the merged Worker
 
-Deploy [`src/autostart-worker.js`](src/autostart-worker.js) as a Cloudflare
-Worker with route `loyal.example.com/*` and bindings:
+Build the TypeScript sources with `npm install && npm run build`, then
+deploy [`dist/worker.js`](dist/worker.js) as one Cloudflare Worker
+(`loyal-kaggle`) with routes for both `loyal.example.com/*` and
+`loyal-monitor.example.com/*` and bindings:
 
 | Binding | Type | Value |
 |---|---|---|
-| `SERVING_SCRIPT` | plain text | contents of `src/serving_template.py` |
 | `ORIGIN_HOST` | plain text | your tunnel origin hostname |
+| `PUBLIC_URL` | plain text | `https://loyal.example.com/v1` |
+| `PUBLIC_HOST` | plain text | `loyal.example.com` |
+| `MONITOR_HOST` | plain text | `loyal-monitor.example.com` |
 | `KAGGLE_USERNAME` | plain text | your Kaggle username |
+| `MONITOR_ENABLED` | plain text | `false` to disable the monitor (default `true`) |
+| `WEBUI_ENABLED` | plain text | `false` to disable the llama.cpp WebUI (default `true`) |
+| `PUBLIC_PATH` | plain text | optional secret prefix for the endpoint host |
+| `MONITOR_PATH` | plain text | optional secret prefix for the monitor host |
 | `KAGGLE_TOKEN` | secret | your Kaggle API token |
 | `API_KEY` | secret | a long random key you invent |
 | `TUNNEL_TOKEN` | secret | your tunnel token |
@@ -334,25 +387,39 @@ Trim them for this model if first-token latency matters.
 
 ## Step 8 — Monitor page (optional)
 
-Deploy [`src/monitor-worker.js`](src/monitor-worker.js) on
-e.g. `loyal-monitor.example.com/*` with secrets `KAGGLE_TOKEN`,
-`API_KEY` and the same `LOGS` KV namespace. It shows endpoint
-health/latency, kernel status, **remaining GPU quota** (via
-`GET /api/v1/kernels/quota`), model/slot state, llama.cpp metrics,
-and recent API requests. Kernel stdout isn't available from Kaggle
-while running, so this is your live log view.
+The same Worker serves the monitor UI when you route a monitor hostname
+(e.g. `loyal-monitor.example.com/*` -> `loyal-kaggle`) and bind `LOGS`.
+It shows the endpoint URL with copy button, kernel status with
+**Start or Stop plus Restart** controls (manual Kaggle kernel
+start/stop/restart via `POST /<secret-path>/api/kaggle/{start,restart,stop}`),
+**remaining GPU quota** (via `GET /api/v1/kernels/quota`),
+model/slot state, organized llama.cpp metrics and server props, and recent
+API requests with search/status/event filters and CSV/JSON export. The UI
+also includes a dark/light theme switch (persisted locally) and a GitHub
+link. Kernel stdout isn't available from Kaggle while running, so this is
+your live log view; it auto-refreshes every 15 s. Disable the monitor
+with `MONITOR_ENABLED=false` or hide the llama.cpp WebUI with
+`WEBUI_ENABLED=false` — both are Worker vars, not UI toggles.
 
 ---
 
 ## Day-to-day operations
 
-- **Stop now / save GPU hours:** delete the kernel
+- **Stop now / save GPU hours:** use the monitor page's **Stop**
+  button, or delete the kernel
   (`kaggle kernels delete YOUR_KAGGLE_USERNAME/loyal-6gb-server`).
-  The Worker stays armed; the next authenticated request restarts it.
-  Disable the Worker route to keep it off.
-- **Change server config:** edit the serving template, redeploy the
-  Worker. Applies on the next cold start; a running kernel is
-  unaffected.
+  Start/Stop and Restart on the monitor page need the `TUNNEL_TOKEN`
+  binding on the Worker (`scripts/setup.ts` deploys it). The Worker stays
+  armed; the next authenticated request restarts it. Disable the Worker
+  route to keep it off.
+- **Disable a surface:** set `MONITOR_ENABLED=false` or
+  `WEBUI_ENABLED=false` in `.env` and rerun `node dist/setup.js`, or
+  edit the Worker var in Cloudflare and redeploy. The monitor UI has
+  no runtime settings toggles.
+- **Change server config:** edit `src/serving/runtime.ts` (and
+  `src/serving/kernel.ts` for launcher wiring), run `npm run build`, and
+  redeploy `dist/worker.js`. Applies on the next cold start; a running
+  kernel is unaffected.
 - **Quota:** 30 GPU h/week, max 2 concurrent GPU sessions, 12 h
   session cap (idle shutdown normally ends sessions far earlier).
   GPU queueing sometimes adds 30+ min to cold starts — nothing
